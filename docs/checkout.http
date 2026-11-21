@@ -1,0 +1,193 @@
+### Cenários da API do BFF de checkout (mesmos do scripts/smoke.sh).
+### Formato do HTTP Client do IntelliJ IDEA: rode as requisições na ordem, de cima para baixo.
+### Os scripts "> {% %}" guardam o cartId de cada cenário. O pagamento é assíncrono: depois do
+### checkout (202), repita o GET de status a cada 1 s até sair de PROCESSANDO (em geral < 1 s).
+### Sem IntelliJ: copie o cartId da resposta do pré-checkout e substitua {{...CartId}} à mão.
+
+@baseUrl = http://localhost:8080
+
+### ============================================================================================
+### 1. Sucesso com cartão de crédito
+### ============================================================================================
+
+### 1.1 Pré-checkout (201)
+POST {{baseUrl}}/operations/pre-checkout
+Content-Type: application/json
+
+{"products": [{"slug": "premium"}]}
+
+> {% client.global.set("cardCartId", response.body.cartId); %}
+
+### 1.2 Checkout com cartão que aprova (202 PROCESSANDO)
+POST {{baseUrl}}/operations/checkout
+Content-Type: application/json
+
+{
+  "cartId": "{{cardCartId}}",
+  "paymentMethod": {
+    "name": "Cartão de Crédito",
+    "card": {"holderName": "Ana Souza", "number": "4242424242424242", "expiry": "12/30", "cvv": "123"}
+  }
+}
+
+### 1.3 Status (200 PROCESSANDO → 200 APROVADO com lastDigits "4242")
+GET {{baseUrl}}/operations/checkout/{{cardCartId}}
+
+### ============================================================================================
+### 2. Sucesso com Pix
+### ============================================================================================
+
+### 2.1 Pré-checkout com dois planos (201)
+POST {{baseUrl}}/operations/pre-checkout
+Content-Type: application/json
+
+{"products": [{"slug": "basico"}, {"slug": "familia"}]}
+
+> {% client.global.set("pixCartId", response.body.cartId); %}
+
+### 2.2 Checkout com Pix (202 PROCESSANDO)
+POST {{baseUrl}}/operations/checkout
+Content-Type: application/json
+
+{"cartId": "{{pixCartId}}", "paymentMethod": {"name": "Pix"}}
+
+### 2.3 Status (200 APROVADO com pixCode)
+GET {{baseUrl}}/operations/checkout/{{pixCartId}}
+
+### ============================================================================================
+### 3. Recusa de cartão (final 0002) e nova tentativa no mesmo carrinho
+### ============================================================================================
+
+### 3.1 Pré-checkout (201)
+POST {{baseUrl}}/operations/pre-checkout
+Content-Type: application/json
+
+{"products": [{"slug": "premium"}]}
+
+> {% client.global.set("declinedCartId", response.body.cartId); %}
+
+### 3.2 Checkout com cartão que recusa (202 PROCESSANDO)
+POST {{baseUrl}}/operations/checkout
+Content-Type: application/json
+
+{
+  "cartId": "{{declinedCartId}}",
+  "paymentMethod": {
+    "name": "Cartão de Débito",
+    "card": {"holderName": "Ana Souza", "number": "4000000000000002", "expiry": "12/30", "cvv": "123"}
+  }
+}
+
+### 3.3 Status (422 PAYMENT_DECLINED)
+GET {{baseUrl}}/operations/checkout/{{declinedCartId}}
+
+### 3.4 Nova tentativa no mesmo carrinho, com Pix (202 → depois 200 APROVADO)
+POST {{baseUrl}}/operations/checkout
+Content-Type: application/json
+
+{"cartId": "{{declinedCartId}}", "paymentMethod": {"name": "Pix"}}
+
+### 3.5 Status (200 APROVADO)
+GET {{baseUrl}}/operations/checkout/{{declinedCartId}}
+
+### ============================================================================================
+### 4. Recusa de Pix (header de simulação, ativo nos perfis dev e docker)
+### ============================================================================================
+
+### 4.1 Pré-checkout (201)
+POST {{baseUrl}}/operations/pre-checkout
+Content-Type: application/json
+
+{"products": [{"slug": "familia"}]}
+
+> {% client.global.set("pixDeclinedCartId", response.body.cartId); %}
+
+### 4.2 Checkout com Pix + X-Payment-Simulation: DECLINE (202 PROCESSANDO)
+POST {{baseUrl}}/operations/checkout
+Content-Type: application/json
+X-Payment-Simulation: DECLINE
+
+{"cartId": "{{pixDeclinedCartId}}", "paymentMethod": {"name": "Pix"}}
+
+### 4.3 Status (422 PAYMENT_DECLINED)
+GET {{baseUrl}}/operations/checkout/{{pixDeclinedCartId}}
+
+### ============================================================================================
+### 5. Cartão do exemplo do desafio (falha no Luhn → 422 INVALID_CARD_DATA)
+### ============================================================================================
+
+### 5.1 Checkout com 4111111111114242 (o cartão é validado antes das regras do carrinho)
+POST {{baseUrl}}/operations/checkout
+Content-Type: application/json
+
+{
+  "cartId": "{{cardCartId}}",
+  "paymentMethod": {
+    "name": "Cartão de Crédito",
+    "card": {"holderName": "Ana Souza", "number": "4111111111114242", "expiry": "12/30", "cvv": "123"}
+  }
+}
+
+### ============================================================================================
+### 6. Carrinho inexistente (404 CART_NOT_FOUND)
+### ============================================================================================
+
+### 6.1 Checkout
+POST {{baseUrl}}/operations/checkout
+Content-Type: application/json
+
+{"cartId": "00000000-0000-4000-8000-000000000000", "paymentMethod": {"name": "Pix"}}
+
+### 6.2 Status
+GET {{baseUrl}}/operations/checkout/00000000-0000-4000-8000-000000000000
+
+### ============================================================================================
+### 7. Slug inválido (422 PRODUCT_NOT_FOUND)
+### ============================================================================================
+
+POST {{baseUrl}}/operations/pre-checkout
+Content-Type: application/json
+
+{"products": [{"slug": "premium"}, {"slug": "ouro"}]}
+
+### ============================================================================================
+### 8. Pagamento duplicado
+### ============================================================================================
+
+### 8.1 Pré-checkout (201)
+POST {{baseUrl}}/operations/pre-checkout
+Content-Type: application/json
+
+{"products": [{"slug": "premium"}]}
+
+> {% client.global.set("dupCartId", response.body.cartId); %}
+
+### 8.2 Primeiro clique em pagar (202 PROCESSANDO)
+POST {{baseUrl}}/operations/checkout
+Content-Type: application/json
+
+{"cartId": "{{dupCartId}}", "paymentMethod": {"name": "Pix"}}
+
+### 8.3 Segundo clique logo em seguida (409 PAYMENT_IN_PROGRESS; se já aprovou, 409 CART_ALREADY_PAID)
+POST {{baseUrl}}/operations/checkout
+Content-Type: application/json
+
+{"cartId": "{{dupCartId}}", "paymentMethod": {"name": "Pix"}}
+
+### 8.4 Status (200 APROVADO: uma única cobrança)
+GET {{baseUrl}}/operations/checkout/{{dupCartId}}
+
+### 8.5 Pagar de novo um carrinho aprovado (409 CART_ALREADY_PAID)
+POST {{baseUrl}}/operations/checkout
+Content-Type: application/json
+
+{"cartId": "{{dupCartId}}", "paymentMethod": {"name": "Pix"}}
+
+### ============================================================================================
+### 9. Pedido malformado (400 INVALID_REQUEST)
+### ============================================================================================
+
+POST {{baseUrl}}/operations/pre-checkout
+Content-Type: application/json
+
+{"products": []}
