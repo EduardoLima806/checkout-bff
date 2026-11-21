@@ -1,0 +1,199 @@
+spring:
+  application:
+    name: checkout-bff
+  messages:
+    # Textos do catálogo de erros (messages_pt_BR.properties). Chave ausente deve falhar, nunca
+    # devolver a própria chave ao frontend.
+    basename: messages
+    encoding: UTF-8
+    fallback-to-system-locale: false
+    use-code-as-default-message: false
+  jpa:
+    open-in-view: false
+    hibernate:
+      # O schema é do Flyway (checkout-integration/db/migration); o Hibernate só confere o mapeamento.
+      ddl-auto: validate
+  modulith:
+    events:
+      # Outbox: o schema do registry (event_publication) vem da migration Flyway V2. Publicações não
+      # concluídas (ex.: RabbitMQ fora do ar no commit) são reenviadas quando a aplicação sobe.
+      republish-outstanding-events-on-restart: true
+  rabbitmq:
+    # A externalização do evento só conta como entregue com confirmação do broker (ack) e rota
+    # existente (mandatory); ver ConfirmingRabbitMessagingTemplate no checkout-integration.
+    publisher-confirm-type: correlated
+    publisher-returns: true
+    template:
+      mandatory: true
+      # Tracing HTTP → AMQP → listener: o template injeta o contexto (traceparent) na mensagem e o
+      # listener o continua.
+      observation-enabled: true
+    listener:
+      simple:
+        observation-enabled: true
+        # Cada cobrança simulada leva 300–800 ms: com um só consumidor, uma instância processaria
+        # menos de 2 pagamentos/s e uma rajada estouraria o SLO de 5 s.
+        concurrency: 4
+        max-concurrency: 8
+  datasource:
+    hikari:
+      # Cada consumidor segura uma conexão durante a cobrança (lock do carrinho): o pool precisa
+      # cobrir os 8 consumidores e ainda atender as requisições HTTP.
+      maximum-pool-size: 20
+  data:
+    redis:
+      # Redis lento ou fora do ar não pode segurar a requisição: o cache é opcional (RF-09).
+      timeout: 500ms
+      connect-timeout: 500ms
+
+logging:
+  structured:
+    format:
+      # Logs JSON (ECS) com traceId, spanId, correlationId e cartId do MDC (PRD RF-43).
+      console: ecs
+  level:
+    # Em DEBUG, os resolvers de exceção do Spring MVC logam "Resolved [<exceção>]", e o texto de uma
+    # falha de validação inclui os valores rejeitados (número do cartão, CVV). Ficam fixos em INFO
+    # mesmo com org.springframework.web em DEBUG: dados de cartão nunca vão para o log.
+    org.springframework.web.servlet.mvc.method.annotation.ExceptionHandlerExceptionResolver: INFO
+    org.springframework.web.servlet.mvc.support.DefaultHandlerExceptionResolver: INFO
+    org.springframework.web.servlet.mvc.annotation.ResponseStatusExceptionResolver: INFO
+    org.springframework.web.servlet.handler.HandlerExceptionResolverComposite: INFO
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+  endpoint:
+    health:
+      # Status de cada componente (db, rabbit, redis, upstreams...) sem os detalhes internos.
+      show-components: always
+      show-details: never
+      probes:
+        enabled: true
+      group:
+        liveness:
+          include: livenessState
+        readiness:
+          # Só o que impede atender: sem banco não há checkout. RabbitMQ fora não tira a instância
+          # do ar (o outbox guarda os eventos); Redis e upstreams têm degradação própria (sem cache,
+          # SERVICE_UNAVAILABLE) e aparecem no /actuator/health.
+          include: readinessState,db
+  health:
+    livenessstate:
+      enabled: true
+    readinessstate:
+      enabled: true
+  tracing:
+    sampling:
+      probability: 1.0
+    export:
+      otlp:
+        # Sem coletor por padrão. Para exportar: MANAGEMENT_TRACING_EXPORT_OTLP_ENABLED=true e
+        # MANAGEMENT_OPENTELEMETRY_TRACING_EXPORT_OTLP_ENDPOINT=http://<coletor>:4318/v1/traces.
+        enabled: false
+  logging:
+    export:
+      otlp:
+        enabled: false
+  otlp:
+    metrics:
+      export:
+        # As métricas saem pelo /actuator/prometheus.
+        enabled: false
+
+mocks:
+  enabled: false
+  latency: 0ms
+  failure-rate: 0.0
+
+# Serviços externos de produtos e meios de pagamento. Em dev/docker apontam para o próprio app
+# (external-mocks), consumido por HTTP real.
+clients:
+  products:
+    base-url: http://localhost:${server.port:8080}/mock
+    connect-timeout: 500ms
+    read-timeout: 1500ms
+  payment-methods:
+    base-url: http://localhost:${server.port:8080}/mock
+    connect-timeout: 500ms
+    read-timeout: 1500ms
+  retry:
+    max-retries: 1      # 2 tentativas no total, só para timeout e 5xx
+    delay: 100ms
+  circuit-breaker:
+    failure-rate-threshold: 50
+    sliding-window-size: 10
+    minimum-number-of-calls: 5
+    wait-duration-in-open-state: 10s
+    permitted-calls-in-half-open-state: 2
+
+checkout:
+  cache:
+    ttl: 10m
+  cart:
+    ttl: 30m            # tempo de vida do carrinho (RF-08)
+  card:
+    # Luhn no número do cartão (RF-15). O exemplo do desafio (4111111111114242) falha no Luhn:
+    # use 4242424242424242 (aprova) ou 4000000000000002 (recusa), ou desligue esta flag.
+    luhn-check-enabled: true
+  simulation:
+    # Header X-Payment-Simulation: DECLINE (recusa de Pix, RF-24). Ignorado quando false.
+    enabled: false
+  payment:
+    messaging:
+      max-attempts: 3       # tentativas por mensagem; depois vai para a DLQ
+      initial-interval: 200ms
+      multiplier: 2.0
+      max-interval: 2s
+      confirm-timeout: 5s   # prazo do publisher confirm na externalização
+    gateway:
+      # Latência sorteada de cada cobrança simulada (RF-21). Cartão final 0002 e Pix com o header
+      # de simulação são recusados; o resto é aprovado.
+      min-latency: 300ms
+      max-latency: 800ms
+    sweeper:
+      # Tentativas em PROCESSANDO há mais de stuck-after viram RECUSADO(TIMEOUT) (mensagem perdida
+      # na DLQ) e o carrinho volta a aceitar checkout.
+      enabled: true
+      interval: 30s
+      stuck-after: 2m
+      batch-size: 100
+    outbox:
+      # Reenvia publicações pendentes (ex.: RabbitMQ fora do ar no commit) sem esperar restart.
+      enabled: true
+      interval: 15s
+      older-than: 10s
+
+---
+spring:
+  config:
+    activate:
+      on-profile: dev
+
+mocks:
+  enabled: true
+
+checkout:
+  simulation:
+    enabled: true
+
+---
+spring:
+  config:
+    activate:
+      on-profile: docker
+
+mocks:
+  enabled: true
+
+checkout:
+  simulation:
+    enabled: true
+
+---
+spring:
+  config:
+    activate:
+      on-profile: test
