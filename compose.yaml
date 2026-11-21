@@ -1,0 +1,124 @@
+# Sobe a API e todas as dependências com um único comando (PRD RF-39):
+#   docker compose up --build
+# Observabilidade opcional (Prometheus + Grafana com dashboard provisionado):
+#   docker compose --profile observability up --build
+# Todas as variáveis têm padrão; .env.example lista as que podem ser sobrescritas.
+
+name: checkout-bff
+
+services:
+  app:
+    build: .
+    image: checkout-bff:local
+    environment:
+      SPRING_PROFILES_ACTIVE: docker
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-checkout}
+      SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER:-checkout}
+      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:-checkout}
+      SPRING_RABBITMQ_HOST: rabbitmq
+      SPRING_RABBITMQ_PORT: 5672
+      SPRING_RABBITMQ_USERNAME: ${RABBITMQ_USER:-checkout}
+      SPRING_RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-checkout}
+      SPRING_DATA_REDIS_HOST: redis
+      SPRING_DATA_REDIS_PORT: 6379
+      CHECKOUT_CARD_LUHN_CHECK_ENABLED: ${CHECKOUT_CARD_LUHN_CHECK_ENABLED:-true}
+      CHECKOUT_SIMULATION_ENABLED: ${CHECKOUT_SIMULATION_ENABLED:-true}
+      CHECKOUT_CART_TTL: ${CHECKOUT_CART_TTL:-30m}
+      # Falha simulada dos serviços externos (0.0 a 1.0): demonstra o 503 SERVICE_UNAVAILABLE.
+      MOCKS_FAILURE_RATE: ${MOCKS_FAILURE_RATE:-0.0}
+    ports:
+      - "${APP_PORT:-8080}:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      # A imagem JRE não traz curl: o probe usa o /dev/tcp do bash (o sh da imagem é o dash, que
+      # não tem /dev/tcp; por isso CMD + bash, e não CMD-SHELL).
+      test:
+        - CMD
+        - bash
+        - -c
+        - >-
+          exec 3<>/dev/tcp/127.0.0.1/8080 &&
+          printf 'GET /actuator/health/readiness HTTP/1.0\r\n\r\n' >&3 &&
+          grep -q '"UP"' <&3
+      interval: 5s
+      timeout: 3s
+      retries: 30
+      start_period: 20s
+    restart: unless-stopped
+
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-checkout}
+      POSTGRES_USER: ${POSTGRES_USER:-checkout}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-checkout}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  rabbitmq:
+    image: rabbitmq:4-management
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-checkout}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-checkout}
+    ports:
+      # Só a UI de gerenciamento (filas, DLQ): http://localhost:15672
+      - "${RABBITMQ_UI_PORT:-15672}:15672"
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 10s
+      retries: 20
+      start_period: 20s
+
+  redis:
+    image: redis:8
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    profiles: [observability]
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.retention.time=2d
+    volumes:
+      - ./observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    ports:
+      - "${PROMETHEUS_PORT:-9090}:9090"
+    depends_on:
+      app:
+        condition: service_healthy
+
+  grafana:
+    image: grafana/grafana:12.1.1
+    profiles: [observability]
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
+      # Leitura sem login para a demonstração; editar continua exigindo o admin.
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/checkout-bff.json
+    volumes:
+      - ./observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./observability/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    ports:
+      - "${GRAFANA_PORT:-3000}:3000"
+    depends_on:
+      - prometheus
+
+volumes:
+  postgres-data:

@@ -1,0 +1,20 @@
+# Só o código e o build Maven entram no contexto da imagem.
+**/target/
+.git/
+.idea/
+.vscode/
+*.iml
+.DS_Store
+.claude/
+.agents/
+ai/
+tasks/
+docs/
+scripts/
+observability/
+*.md
+.env
+.env.*
+compose*.yaml
+Dockerfile
+.dockerignore

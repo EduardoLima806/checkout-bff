@@ -85,6 +85,11 @@ management:
       enabled: true
     readinessstate:
       enabled: true
+  metrics:
+    distribution:
+      # Histograma do http_server_requests_seconds: p95 do pré-checkout no Grafana (SLO < 300 ms).
+      percentiles-histogram:
+        http.server.requests: true
   tracing:
     sampling:
       probability: 1.0
