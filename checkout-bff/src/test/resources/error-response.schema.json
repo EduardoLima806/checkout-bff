@@ -1,0 +1,56 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://checkout.desafio.com.br/schemas/error-response.schema.json",
+  "title": "ErrorResponse",
+  "description": "Contrato único de erro do BFF (PRD RF-34 a RF-37).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["displayType", "errorCode", "frontendError"],
+  "properties": {
+    "displayType": { "enum": ["BLOCK", "INTERVENTION"] },
+    "errorCode": {
+      "enum": [
+        "INVALID_REQUEST",
+        "PAYMENT_DECLINED",
+        "PRODUCT_NOT_FOUND",
+        "CART_NOT_FOUND",
+        "CART_EXPIRED",
+        "PAYMENT_METHOD_NOT_ALLOWED",
+        "INVALID_CARD_DATA",
+        "CART_ALREADY_PAID",
+        "PAYMENT_IN_PROGRESS",
+        "CHECKOUT_NOT_STARTED",
+        "SERVICE_UNAVAILABLE",
+        "UNEXPECTED_ERROR"
+      ]
+    },
+    "cartId": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    },
+    "frontendError": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["code", "title", "description", "primaryButton"],
+      "properties": {
+        "code": { "type": "string", "pattern": "^P-[0-9]{4}$" },
+        "title": { "$ref": "#/$defs/text" },
+        "description": { "$ref": "#/$defs/text" },
+        "primaryButton": { "$ref": "#/$defs/button" },
+        "secondaryButton": { "$ref": "#/$defs/button" }
+      }
+    }
+  },
+  "$defs": {
+    "text": { "type": "string", "minLength": 1, "pattern": "\\S" },
+    "button": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["label", "url"],
+      "properties": {
+        "label": { "$ref": "#/$defs/text" },
+        "url": { "type": "string", "pattern": "^(RETRY|DISMISS|/[A-Za-z0-9/_-]*)$" }
+      }
+    }
+  }
+}
