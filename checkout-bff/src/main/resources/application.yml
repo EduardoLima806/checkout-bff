@@ -108,6 +108,17 @@ management:
         # As métricas saem pelo /actuator/prometheus.
         enabled: false
 
+springdoc:
+  # Swagger UI em /swagger-ui.html e OpenAPI em /v3/api-docs (PRD RF-41). Só os endpoints do
+  # frontend: os serviços simulados (/mock/**) e o Actuator ficam fora da documentação.
+  paths-to-match: /operations/**
+  # As respostas de erro vêm do @ApiErrors (exemplos gerados do catálogo), não dos
+  # @ExceptionHandler genéricos do GlobalExceptionHandler.
+  override-with-generic-response: false
+  swagger-ui:
+    operations-sorter: method
+    try-it-out-enabled: true
+
 mocks:
   enabled: false
   latency: 0ms

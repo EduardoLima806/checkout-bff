@@ -1,5 +1,17 @@
 package br.com.desafio.checkout.bff.checkout;
 
+import static br.com.desafio.checkout.bff.error.FrontendErrorCatalog.CART_ALREADY_PAID;
+import static br.com.desafio.checkout.bff.error.FrontendErrorCatalog.CART_EXPIRED;
+import static br.com.desafio.checkout.bff.error.FrontendErrorCatalog.CART_NOT_FOUND;
+import static br.com.desafio.checkout.bff.error.FrontendErrorCatalog.CHECKOUT_NOT_STARTED;
+import static br.com.desafio.checkout.bff.error.FrontendErrorCatalog.INVALID_CARD_DATA;
+import static br.com.desafio.checkout.bff.error.FrontendErrorCatalog.INVALID_REQUEST;
+import static br.com.desafio.checkout.bff.error.FrontendErrorCatalog.PAYMENT_DECLINED;
+import static br.com.desafio.checkout.bff.error.FrontendErrorCatalog.PAYMENT_IN_PROGRESS;
+import static br.com.desafio.checkout.bff.error.FrontendErrorCatalog.PAYMENT_METHOD_NOT_ALLOWED;
+import static br.com.desafio.checkout.bff.error.FrontendErrorCatalog.UNEXPECTED_ERROR;
+
+import br.com.desafio.checkout.bff.config.ApiErrors;
 import br.com.desafio.checkout.bff.config.CheckoutProperties;
 import br.com.desafio.checkout.bff.observability.CorrelationIdFilter;
 import br.com.desafio.checkout.bff.observability.LogContext;
@@ -8,6 +20,14 @@ import br.com.desafio.checkout.core.domain.PaymentAttempt;
 import br.com.desafio.checkout.core.domain.SimulationHint;
 import br.com.desafio.checkout.core.port.in.CheckoutStatusQuery;
 import br.com.desafio.checkout.core.port.in.StartCheckoutUseCase;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.headers.Header;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.ExampleObject;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import java.net.URI;
 import java.util.Objects;
@@ -41,6 +61,7 @@ import org.springframework.web.util.UriComponentsBuilder;
  */
 @RestController
 @RequestMapping("/operations")
+@Tag(name = "Checkout")
 public class CheckoutController {
 
   static final String SIMULATION_HEADER = "X-Payment-Simulation";
@@ -63,11 +84,114 @@ public class CheckoutController {
         Objects.requireNonNull(properties, "properties").simulation().enabled();
   }
 
+  @Operation(
+      summary = "Valida o pedido e inicia o pagamento",
+      description =
+          "Erros de validação voltam nesta chamada. Aceito o pedido, o pagamento é processado de"
+              + " forma assíncrona: consulte o resultado em GET /operations/checkout/{cartId}"
+              + " (Location) a cada 1 s (Retry-After), no máximo 15 vezes. Cartão com final 0002"
+              + " é recusado; os demais cartões válidos são aprovados.")
+  @io.swagger.v3.oas.annotations.parameters.RequestBody(
+      content =
+          @Content(
+              mediaType = "application/json",
+              examples = {
+                @ExampleObject(
+                    name = "cartao-aprovado",
+                    summary = "Cartão de crédito aprovado",
+                    value =
+                        """
+                        {
+                          "cartId": "3f6c1a52-8d0e-4b7a-9c21-5e4f8a7b6d10",
+                          "paymentMethod": {
+                            "name": "Cartão de Crédito",
+                            "card": {
+                              "holderName": "Ana Souza",
+                              "number": "4242424242424242",
+                              "expiry": "12/30",
+                              "cvv": "123"
+                            }
+                          }
+                        }\
+                        """),
+                @ExampleObject(
+                    name = "cartao-recusado",
+                    summary = "Cartão de débito recusado (final 0002)",
+                    value =
+                        """
+                        {
+                          "cartId": "3f6c1a52-8d0e-4b7a-9c21-5e4f8a7b6d10",
+                          "paymentMethod": {
+                            "name": "Cartão de Débito",
+                            "card": {
+                              "holderName": "Ana Souza",
+                              "number": "4000000000000002",
+                              "expiry": "12/30",
+                              "cvv": "123"
+                            }
+                          }
+                        }\
+                        """),
+                @ExampleObject(
+                    name = "pix",
+                    summary = "Pix (recusa com X-Payment-Simulation: DECLINE)",
+                    value =
+                        """
+                        {
+                          "cartId": "3f6c1a52-8d0e-4b7a-9c21-5e4f8a7b6d10",
+                          "paymentMethod": {"name": "Pix"}
+                        }\
+                        """)
+              }))
+  @ApiResponse(
+      responseCode = "202",
+      description = "Pagamento aceito e em processamento",
+      headers = {
+        @Header(
+            name = "Location",
+            description = "URL de consulta do status",
+            schema = @Schema(type = "string", example = "/operations/checkout/{cartId}")),
+        @Header(
+            name = "Retry-After",
+            description = "Intervalo de polling recomendado, em segundos",
+            schema = @Schema(type = "integer", example = "1"))
+      },
+      content =
+          @Content(
+              mediaType = "application/json",
+              schema = @Schema(implementation = CheckoutProcessingResponse.class),
+              examples =
+                  @ExampleObject(
+                      name = "processando",
+                      value =
+                          """
+                          {"cartId": "3f6c1a52-8d0e-4b7a-9c21-5e4f8a7b6d10", \
+                          "status": "PROCESSANDO"}\
+                          """)))
+  @ApiErrors({
+    INVALID_REQUEST,
+    INVALID_CARD_DATA,
+    PAYMENT_METHOD_NOT_ALLOWED,
+    CART_NOT_FOUND,
+    CART_EXPIRED,
+    CART_ALREADY_PAID,
+    PAYMENT_IN_PROGRESS,
+    UNEXPECTED_ERROR
+  })
   @PostMapping("/checkout")
   public ResponseEntity<CheckoutProcessingResponse> start(
       @Valid @RequestBody CheckoutRequest request,
-      @RequestHeader(name = SIMULATION_HEADER, required = false) String simulation,
-      @RequestAttribute(name = CorrelationIdFilter.ATTRIBUTE, required = false)
+      @Parameter(
+              description =
+                  "Simulação de recusa do Pix (demonstração da tela de erro). Só tem efeito com"
+                      + " checkout.simulation.enabled=true (perfis dev e docker); caso contrário"
+                      + " é ignorado. Cartões não usam este header: a recusa vem do final 0002.",
+              schema = @Schema(type = "string", allowableValues = "DECLINE"),
+              example = "DECLINE")
+          @RequestHeader(name = SIMULATION_HEADER, required = false)
+          String simulation,
+      @Parameter(hidden = true)
+          @RequestAttribute(name = CorrelationIdFilter.ATTRIBUTE, required = false)
           String correlationId) {
     LogContext.cartId(request.cartId());
     SimulationHint hint = CheckoutMapper.toHint(simulation, simulationEnabled);
@@ -85,6 +209,73 @@ public class CheckoutController {
    * O resultado muda a cada consulta: {@code Cache-Control: no-store} impede que um proxy devolva
    * um {@code PROCESSANDO} antigo.
    */
+  @Operation(
+      summary = "Consulta o resultado do pagamento (polling)",
+      description =
+          "200 PROCESSANDO (com Retry-After) enquanto o pagamento está em andamento; 200 com o"
+              + " contrato de sucesso quando aprovado (lastDigits no cartão, pixCode no Pix);"
+              + " 422 PAYMENT_DECLINED quando recusado.")
+  @ApiResponse(
+      responseCode = "200",
+      description = "Em processamento ou aprovado",
+      content =
+          @Content(
+              mediaType = "application/json",
+              schema =
+                  @Schema(
+                      oneOf = {CheckoutProcessingResponse.class, CheckoutSuccessResponse.class}),
+              examples = {
+                @ExampleObject(
+                    name = "processando",
+                    value =
+                        """
+                        {"cartId": "3f6c1a52-8d0e-4b7a-9c21-5e4f8a7b6d10", \
+                        "status": "PROCESSANDO"}\
+                        """),
+                @ExampleObject(
+                    name = "aprovado-cartao",
+                    summary = "Aprovado com cartão",
+                    value =
+                        """
+                        {
+                          "cartId": "3f6c1a52-8d0e-4b7a-9c21-5e4f8a7b6d10",
+                          "status": "APROVADO",
+                          "paidAt": "2026-11-20T16:00:00Z",
+                          "payment": {
+                            "method": "Cartão de Crédito",
+                            "lastDigits": "4242",
+                            "amount": 39.90,
+                            "currency": "BRL"
+                          },
+                          "products": [{"slug": "premium", "name": "Premium", "price": 39.90}]
+                        }\
+                        """),
+                @ExampleObject(
+                    name = "aprovado-pix",
+                    summary = "Aprovado com Pix",
+                    value =
+                        """
+                        {
+                          "cartId": "3f6c1a52-8d0e-4b7a-9c21-5e4f8a7b6d10",
+                          "status": "APROVADO",
+                          "paidAt": "2026-11-20T16:00:00Z",
+                          "payment": {
+                            "method": "Pix",
+                            "pixCode": "00020101021226490014br.gov.bcb.pix0127pagamentos@checkout.example520400005303986540539.905802BR5920CHECKOUT ASSINATURAS6009SAO PAULO62360532588f9d0528ea4ed8aa4889e9089b3b556304FC6C",
+                            "amount": 39.90,
+                            "currency": "BRL"
+                          },
+                          "products": [{"slug": "premium", "name": "Premium", "price": 39.90}]
+                        }\
+                        """)
+              }))
+  @ApiErrors({
+    INVALID_REQUEST,
+    PAYMENT_DECLINED,
+    CART_NOT_FOUND,
+    CHECKOUT_NOT_STARTED,
+    UNEXPECTED_ERROR
+  })
   @GetMapping("/checkout/{cartId}")
   public ResponseEntity<CheckoutStatusResponse> status(@PathVariable UUID cartId) {
     LogContext.cartId(cartId);
