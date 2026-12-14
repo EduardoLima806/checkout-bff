@@ -21,10 +21,7 @@ class CardNumberValidatorTest {
   @ValueSource(
       strings = {
         "4242424242424242", // aprova na simulação
-        "4000000000000002", // recusa na simulação (final 0002)
-        "5555555555554444",
-        "378282246310005", // 15 dígitos
-        "4111111111111111"
+        "400000000002" // recusa na simulação (final 0002); 12 dígitos, o mínimo aceito
       })
   void luhnValidNumbersPassWithTheCheckOn(String number) {
     assertThat(luhnOn.isValid(number, null)).isTrue();

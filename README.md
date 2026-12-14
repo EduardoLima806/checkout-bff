@@ -143,14 +143,14 @@ Os cenários abaixo estão prontos em dois formatos:
 | Planos (slugs) | `basico` (R$ 19,90), `premium` (R$ 39,90), `familia` (R$ 59,90) |
 | Meios de pagamento | `Cartão de Crédito`, `Cartão de Débito`, `Pix` (exatamente como o pré-checkout devolve) |
 | Cartão **aprovado** | `4242424242424242` — qualquer nome, validade futura (`12/30`) e CVV de 3 ou 4 dígitos |
-| Cartão **recusado** | `4000000000000002` — todo cartão válido com final `0002` é recusado |
+| Cartão **recusado** | `400000000002` — todo cartão válido com final `0002` é recusado. Número fictício de 12 dígitos, curto demais para ser um Visa real |
 | Pix **aprovado** | `{"name": "Pix"}`, sem `card` |
 | Pix **recusado** | o mesmo corpo com o header `X-Payment-Simulation: DECLINE` |
 
 > [!WARNING]
 > **O cartão do exemplo do desafio (`4111111111114242`) é recusado com `422 INVALID_CARD_DATA`.**
 > Ele não passa no algoritmo de Luhn, que a API valida antes de qualquer cobrança (PRD RF-15).
-> Use `4242424242424242` (aprova) ou `4000000000000002` (recusa).
+> Use `4242424242424242` (aprova) ou `400000000002` (recusa).
 > Para aceitar o número do PDF, desligue o Luhn:
 > `CHECKOUT_CARD_LUHN_CHECK_ENABLED=false docker compose up --build`
 > (ou `checkout.card.luhn-check-enabled=false` fora do Docker). As demais validações continuam ativas.
@@ -203,7 +203,7 @@ curl -si -X POST http://localhost:8080/operations/checkout \
 {"cartId": "3f6c1a52-8d0e-4b7a-9c21-5e4f8a7b6d10", "status": "PROCESSANDO"}
 ```
 
-Para a **recusa**, troque o número por `4000000000000002`.
+Para a **recusa**, troque o número por `400000000002`.
 
 **2b. Checkout com Pix** — `202 Accepted`
 

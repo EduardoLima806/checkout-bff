@@ -79,7 +79,7 @@ public class OpenApiConfiguration {
                     e `UNEXPECTED_ERROR` (500) são 5xx de propósito, por não serem falhas do \
                     cliente.
 
-                    Cartões de teste: `4242424242424242` aprova e `4000000000000002` recusa \
+                    Cartões de teste: `4242424242424242` aprova e `400000000002` recusa \
                     (final `0002`). Pix recusa com o header `X-Payment-Simulation: DECLINE`.\
                     """));
   }

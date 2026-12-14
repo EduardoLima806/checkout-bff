@@ -138,7 +138,7 @@ class CheckoutControllerTest {
   void debitCheckoutIsAccepted() throws Exception {
     when(startCheckout.start(any())).thenReturn(attempt(DEBIT, "0002"));
 
-    perform(body(DEBIT, cardJson("4000000000000002"))).andExpect(status().isAccepted());
+    perform(body(DEBIT, cardJson("400000000002"))).andExpect(status().isAccepted());
 
     assertThat(captureCommand().card()).contains(new CardSnapshot("Ana Souza", "0002"));
   }

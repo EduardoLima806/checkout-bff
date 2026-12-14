@@ -125,7 +125,7 @@ public class CheckoutController {
                             "name": "Cartão de Débito",
                             "card": {
                               "holderName": "Ana Souza",
-                              "number": "4000000000000002",
+                              "number": "400000000002",
                               "expiry": "12/30",
                               "cvv": "123"
                             }

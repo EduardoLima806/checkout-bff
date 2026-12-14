@@ -69,7 +69,7 @@ class CheckoutStartIT {
   private static final String DEBIT = "Cartão de Débito";
   private static final String PIX = "Pix";
   private static final String APPROVED_PAN = "4242424242424242";
-  private static final String DECLINED_PAN = "4000000000000002";
+  private static final String DECLINED_PAN = "400000000002";
   private static final String CVV = "9731";
   private static final JsonMapper JSON = JsonMapper.builder().build();
 

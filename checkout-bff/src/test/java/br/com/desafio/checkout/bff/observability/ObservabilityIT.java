@@ -68,7 +68,7 @@ class ObservabilityIT {
   /** Valores improváveis em qualquer outra linha de log. */
   private static final String APPROVED_PAN = "4242424242424242";
 
-  private static final String REJECTED_PAN = "5555555555554444";
+  private static final String REJECTED_PAN = "400000000002";
   private static final String CVV = "8317";
 
   private static final Duration PAYMENT_SLO = Duration.ofSeconds(5);

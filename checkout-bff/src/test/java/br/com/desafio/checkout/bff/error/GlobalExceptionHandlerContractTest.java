@@ -69,7 +69,7 @@ import org.springframework.web.bind.annotation.RestController;
 class GlobalExceptionHandlerContractTest {
 
   static final String CART_ID = "3f2c8a3e-6d1b-4c4e-9b8f-1a2b3c4d5e6f";
-  private static final String PAN = "4111111111111111";
+  private static final String PAN = "4242424242424242";
 
   private static final String VALID_CARD =
       """

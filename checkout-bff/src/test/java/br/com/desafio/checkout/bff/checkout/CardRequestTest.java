@@ -37,7 +37,7 @@ class CardRequestTest {
   @Test
   void lastDigitsAreTheFinalFourCharacters() {
     assertThat(card().lastDigits()).isEqualTo("4242");
-    assertThat(card("4000000000000002").lastDigits()).isEqualTo("0002");
+    assertThat(card("400000000002").lastDigits()).isEqualTo("0002");
     assertThat(card("123").lastDigits()).isNull();
     assertThat(card(null).lastDigits()).isNull();
   }

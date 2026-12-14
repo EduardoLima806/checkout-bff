@@ -152,7 +152,7 @@ checkout:
     ttl: 30m            # tempo de vida do carrinho (RF-08)
   card:
     # Luhn no número do cartão (RF-15). O exemplo do desafio (4111111111114242) falha no Luhn:
-    # use 4242424242424242 (aprova) ou 4000000000000002 (recusa), ou desligue esta flag.
+    # use 4242424242424242 (aprova) ou 400000000002 (recusa), ou desligue esta flag.
     luhn-check-enabled: true
   simulation:
     # Header X-Payment-Simulation: DECLINE (recusa de Pix, RF-24). Ignorado quando false.
