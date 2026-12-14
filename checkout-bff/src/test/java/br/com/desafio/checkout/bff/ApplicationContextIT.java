@@ -23,7 +23,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 
 /**
- * Teste de fumaça da tarefa 1.0: prova que a matriz Boot 4.1 + Java 25 + Jackson 3 + Modulith +
+ * Teste de fumaça da tarefa 1.0: prova que a matriz Boot 4.1 + Java 21 + Jackson 3 + Modulith +
  * springdoc + Testcontainers sobe com PostgreSQL, RabbitMQ e Redis reais.
  */
 @SpringBootTest

@@ -2,7 +2,7 @@
 
 Backend for Frontend do checkout de assinatura: monta o carrinho (**pré-checkout**), valida e inicia o pagamento simulado (**checkout**) e devolve o resultado (**consulta de status**), sempre no formato exato de cada tela — pagamento, sucesso e erro. Toda falha exibível sai no mesmo objeto `frontendError`, então a tela de erro é dirigida pelo backend.
 
-Stack: Java 25 · Spring Boot 4.1 · PostgreSQL 17 · RabbitMQ 4 · Redis 8 · Spring Modulith (outbox) · springdoc-openapi · Testcontainers.
+Stack: Java 21 · Spring Boot 4.1 · PostgreSQL 17 · RabbitMQ 4 · Redis 8 · Spring Modulith (outbox) · springdoc-openapi · Testcontainers.
 
 - [Subir em 1 comando](#como-subir)
 - [Simular cada cenário](#como-simular-cada-cenário)
@@ -56,7 +56,7 @@ O número completo do cartão e o CVV **nunca** saem da requisição: o BFF extr
 |---|---|
 | Subir a aplicação | Docker com Compose v2 (Docker Desktop, OrbStack, Colima…). Nada mais: o build Java roda dentro da imagem. |
 | Rodar o smoke | `bash`, `curl` e `jq` |
-| Rodar os testes | JDK 25 e Docker (o Testcontainers sobe PostgreSQL, RabbitMQ e Redis) |
+| Rodar os testes | JDK 21 ou mais novo e Docker (o Testcontainers sobe PostgreSQL, RabbitMQ e Redis) |
 
 Portas usadas no host: `8080` (API), `15672` (RabbitMQ UI) e, no perfil de observabilidade, `9090` (Prometheus) e `3000` (Grafana). Para trocar, copie `.env.example` para `.env` e ajuste.
 
@@ -123,6 +123,7 @@ Roda Spotless (formatação), testes unitários (Surefire, `*Test`), testes de i
 | Comando | O que faz |
 |---|---|
 | `./mvnw test` | Só testes unitários (sem Docker). |
+| `./mvnw verify -DskipITs` | Tudo, menos os testes de integração (sem Docker). Ver [`docs/desktop.md`](docs/desktop.md) para uso offline. |
 | `./mvnw -pl checkout-bff -am verify` | Só o BFF. Use sempre `-am`: sem ele o Maven pega jars antigos dos outros módulos no `~/.m2`. |
 | `./mvnw spotless:apply` | Formata o código (Google Java Format). |
 
