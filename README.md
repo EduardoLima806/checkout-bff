@@ -126,6 +126,7 @@ Roda Spotless (formatação), testes unitários (Surefire, `*Test`), testes de i
 | `./mvnw verify -DskipITs` | Tudo, menos os testes de integração (sem Docker). Ver [`docs/desktop.md`](docs/desktop.md) para uso offline. |
 | `./mvnw -pl checkout-bff -am verify` | Só o BFF. Use sempre `-am`: sem ele o Maven pega jars antigos dos outros módulos no `~/.m2`. |
 | `./mvnw spotless:apply` | Formata o código (Google Java Format). |
+| `./mvnw -pl checkout-core -am test -Dtest='Interleaving*,InMemoryDatabase*'` | Explora todas as ordens de checkout, processamento e varredura de tentativas presas e imprime cada cobrança dupla encontrada, passo a passo (~1 min). |
 
 Relatórios de cobertura: `*/target/site/jacoco/index.html`.
 
